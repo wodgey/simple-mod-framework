@@ -43,8 +43,15 @@ Run "tsc" { tsc --noCheck }
 Copy-Item .\src\smf-rust.node .\compiled\smf-rust.node -Force
 Run "pkg (Deploy.exe)" { pkg package.json --targets node18-win-x64 --output Deploy.exe --compress Brotli }
 
-Run "npm install (Mod Manager)" { npm --prefix "Mod Manager" install }
-Run "npm build (Mod Manager)" { npm --prefix "Mod Manager" run build }
+Push-Location "Mod Manager"
+try {
+	Run "npm install (Mod Manager)" { npm install }
+	Run "npm build (Mod Manager)" { npm run build }
+} finally {
+	Pop-Location
+}
+$nested = ".\Mod Manager\dist\win-unpacked\resources\app.asar.unpacked\node_modules\simple-mod-framework"
+if (Test-Path $nested) { throw "Mod Manager build bundled a copy of the repo ($nested)" }
 
 Write-Host "== assembling dist"
 Remove-Item dist -Recurse -Force -ErrorAction SilentlyContinue
