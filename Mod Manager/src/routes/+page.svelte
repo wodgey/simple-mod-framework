@@ -2,7 +2,7 @@
 	import { fade } from "svelte/transition"
 	import { page } from "$app/stores"
 
-	import { Button, InlineLoading, Modal, ProgressBar } from "carbon-components-svelte"
+	import { Button, Checkbox, InlineLoading, Modal, ProgressBar } from "carbon-components-svelte"
 
 	import { getAllMods, getConfig, getManifestFromModID, modIsFramework, getModFolder, mergeConfig, FrameworkVersion } from "$lib/utils"
 
@@ -126,6 +126,41 @@
 
 	if (!window.nodeVersion.startsWith("18") || !window.electronVersion.startsWith("26")) {
 		mustRedownloadFrameworkModalOpen = true
+	}
+
+	// ##WODGEY## Fork: the update banner compares against atampy25's releases. This build may already be
+	// ##WODGEY## as current as (or newer than) a higher-numbered upstream release, so the banner explains that,
+	// ##WODGEY## gates the Update button behind a confirmation, and can be hidden until this fork build changes.
+	// ##WODGEY## BUILD_INFO.json is written next to Deploy.exe by fork-tools/build.ps1.
+	const forkBuildId: string = (() => {
+		try {
+			const p = window.path.join("..", "BUILD_INFO.json")
+			if (window.fs.existsSync(p)) return String(JSON.parse(String(window.fs.readFileSync(p, "utf8")).replace(/^\uFEFF/, "")).buildId || "unknown")
+		} catch {}
+		return "unknown"
+	})()
+	const upstreamHideKey = "fork.hideUpstreamUpdateForBuild"
+	let upstreamUpdateHidden = (() => {
+		try {
+			return localStorage.getItem(upstreamHideKey) === forkBuildId
+		} catch {
+			return false
+		}
+	})()
+	let confirmReplaceWithUpstream = false
+	let hideUpstreamChecked = false
+	$: if (hideUpstreamChecked) {
+		try {
+			localStorage.setItem(upstreamHideKey, forkBuildId)
+		} catch {}
+		upstreamUpdateHidden = true
+	}
+	function showUpstreamUpdateAgain() {
+		try {
+			localStorage.removeItem(upstreamHideKey)
+		} catch {}
+		hideUpstreamChecked = false
+		upstreamUpdateHidden = false
 	}
 
 	let latestGithubRelease = checkForUpdates()
@@ -456,30 +491,46 @@
 				</div>
 			{:then { release, releases }}
 				{#if semver.lt(FrameworkVersion, release.tag_name)}
-					<div class="flex items-center">
-						<h3 class="flex-grow">
-							{{ patch: "Patch update available", minor: "Feature update available", major: "Major update available" }[semver.diff(FrameworkVersion, release.tag_name)] ||
-								"Update available"}
-						</h3>
-						<p>{FrameworkVersion} → {release.tag_name}</p>
-					</div>
-					<hr class="bg-gray-500 border-none h-px" />
-					<div class="mt-2 markdown">
-						{@html githubReleaseMarkdownBody}
-					</div>
-					<br />
-					{#if canAutomaticallyUpdate}
-						<Button
-							kind="primary"
-							icon={Download}
-							on:click={() => {
-								updatingFramework = true
+					{#if upstreamUpdateHidden}
+						<div class="flex items-center">
+							<p class="flex-grow">Atampy25's official release {release.tag_name} is available (hidden until this fork build is next updated).</p>
+							<Button kind="ghost" size="small" on:click={showUpstreamUpdateAgain}>Show</Button>
+						</div>
+					{:else}
+						<div class="flex items-center">
+							<h3 class="flex-grow">Atampy25's official release is available</h3>
+							<p>{release.tag_name}</p>
+						</div>
+						<hr class="bg-gray-500 border-none h-px" />
+						<p class="mt-2">
+							This is wodgey's fork build, which keeps mods working between a game update and Atampy25's release. Its version number only changes when
+							upstream changes are merged, so it can be up to date even when the number above is higher. If Atampy25's release covers your game version,
+							updating to it does no harm; your mods and settings are kept. Staying on this build is also fine.
+						</p>
+						<details class="mt-2">
+							<summary class="cursor-pointer">Atampy25's release notes</summary>
+							<div class="mt-2 markdown">
+								{@html githubReleaseMarkdownBody}
+							</div>
+						</details>
+						<div class="mt-2">
+							<Checkbox labelText="Replace this install with Atampy25's release" bind:checked={confirmReplaceWithUpstream} />
+							<Checkbox labelText="Hide this until this fork build is next updated" bind:checked={hideUpstreamChecked} />
+						</div>
+						{#if canAutomaticallyUpdate}
+							<Button
+								kind="primary"
+								icon={Download}
+								disabled={!confirmReplaceWithUpstream}
+								on:click={() => {
+									updatingFramework = true
 
-								startFrameworkUpdate()
-							}}
-						>
-							Update
-						</Button>
+									startFrameworkUpdate()
+								}}
+							>
+								Update to Atampy25's release
+							</Button>
+						{/if}
 					{/if}
 				{:else}
 					<div class="flex items-center">

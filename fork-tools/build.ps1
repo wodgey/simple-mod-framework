@@ -62,6 +62,9 @@ Rc .\docs .\dist\Info /E
 Rc .\compiled .\dist\API /E *.d.ts
 Rc ".\Mod Manager\dist\win-unpacked" ".\dist\Mod Manager" /E
 Copy-Item Deploy.exe dist -Force
+##WODGEY## Build identity for the Mod Manager's "hide upstream update until this build changes" option.
+$commit = (git rev-parse HEAD 2>$null)
+@{ buildId = "$((Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'))-$commit"; commit = $commit } | ConvertTo-Json | Set-Content -Path "dist\BUILD_INFO.json" -Encoding UTF8
 Set-Content -Path "dist\Mod Manager.cmd" -Value "@echo off`ncd `"Mod Manager`"`nstart `"`" `"Mod Manager.exe`"" -Encoding ASCII
 
 # The shipped copy matches whatever game version upstream last built for. Drop it so SMF regenerates it
